@@ -517,6 +517,12 @@ class ProviderConfig:
     # When set, each LLM HTTP request on this provider carries this header set
     # to the current invocation ``thread_id`` (see ``llm.session_header``).
     session_header: str | None = None
+    # When set, each LLM HTTP request on this provider carries this header set
+    # to the current requester's user name (``configurable["user_name"]``, or
+    # the value bound by ``llm.session_header.user_header_scope``). Upstream
+    # gateways use it for per-user quota, audit and routing. Empty values are
+    # never written, so an unidentified request simply omits the header.
+    user_header: str | None = None
     models: list[ModelConfig] = field(default_factory=list)
     # openai protocol only: request streamed token usage via
     # ``stream_options: {"include_usage": true}``. langchain-openai leaves
@@ -539,6 +545,9 @@ class ProviderConfig:
         if self.session_header is not None:
             header = self.session_header.strip()
             self.session_header = header or None
+        if self.user_header is not None:
+            header = self.user_header.strip()
+            self.user_header = header or None
         seen: set[str] = set()
         for m in self.models:
             if m.id in seen:
@@ -573,6 +582,7 @@ class ProviderConfig:
             "protocol": self.protocol,
             "headers": dict(self.headers),
             "session_header": self.session_header,
+            "user_header": self.user_header,
             "models": [m.to_dict() for m in self.models],
             "stream_usage": self.stream_usage,
         }
@@ -588,6 +598,7 @@ class ProviderConfig:
             protocol=data.get("protocol", "openai"),
             headers=dict(data.get("headers") or {}),
             session_header=_optional_session_header(data.get("session_header")),
+            user_header=_optional_session_header(data.get("user_header")),
             models=[ModelConfig.from_dict(m) for m in data.get("models") or []],
             stream_usage=bool(data.get("stream_usage", True)),
         )

@@ -322,10 +322,11 @@ def _build_openai(provider: ProviderConfig, model: ModelConfig, *, max_retries: 
     if provider.headers:
         kwargs["default_headers"] = dict(provider.headers)
     session_clients = None
-    if provider.session_header:
-        # Dedicated clients so the hook is not installed on langchain's shared
+    if provider.session_header or provider.user_header:
+        # Dedicated clients so the hooks are not installed on langchain's shared
         # default httpx client (which other providers reuse).
-        session_clients = session_http_clients(provider.session_header)
+        extra_headers: tuple[str, ...] = (provider.user_header,) if provider.user_header else ()
+        session_clients = session_http_clients(provider.session_header or "", extra_headers)
         kwargs["http_client"], kwargs["http_async_client"] = session_clients
     # Always pass timeout to the SDK. With a custom http_client, OpenAI still
     # honors the ChatOpenAI ``timeout`` kwarg on each request; omitting it (or
@@ -1038,8 +1039,9 @@ def _build_anthropic(provider: ProviderConfig, model: ModelConfig, *, max_retrie
     # ChatAnthropic's ``timeout`` (default_request_timeout) is a plain float.
     kwargs["timeout"] = LLM_HTTP_TIMEOUT.read
     instance_a: BaseChatModel = ChatAnthropic(**kwargs)
-    if provider.session_header:
-        bind_anthropic_session_header(instance_a, provider.session_header)
+    if provider.session_header or provider.user_header:
+        extra_headers = (provider.user_header,) if provider.user_header else ()
+        bind_anthropic_session_header(instance_a, provider.session_header or "", extra_headers)
     _stamp_native_tool_search_capability(instance_a, provider.protocol, model.native_tool_search)
     _inject_model_token_limits(instance_a, model)
     return instance_a
